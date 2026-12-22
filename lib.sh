@@ -28,7 +28,8 @@ trusted() {
 # sticky (like /Users/Shared) or not writable by group or others
 parent_ok() {
   local d s
-  d=${1%/*}; [ -n "$d" ] || d=/
+  d=$1; while [ "${d%/}" != "$d" ] && [ -n "${d%/}" ]; do d=${d%/}; done
+  d=${d%/*}; [ -n "$d" ] || d=/
   [ ! -L "$d" ] && [ -d "$d" ] || return 1
   s=$(ls -ldn -- "$d" 2>/dev/null | awk '{print substr($1,1,10), $3}')
   [ "${s##* }" = "$TRUST_UID" ] || return 1
