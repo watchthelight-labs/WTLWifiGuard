@@ -153,13 +153,20 @@ check "staged this boot: nothing decided" [ -z "$(json "$S/pending.json" result)
 check "staged this boot: lastgood untouched" has "$OC/wifi-lastgood/Kexts/MtkWlan.kext/bin" good
 
 echo "== failure: rolled back and restarted"
-new_env; stage_pending t3 A; echo "" > "$T/kexts"
+new_env; stage_pending t3 A; echo "" > "$T/kexts"; echo junk > "$OC/config.plist.rollback-tmp"
 run_guard
 check "fail: result rolled-back" [ "$(json "$S/pending.json" result)" = rolled-back ]
 check "fail: kexts restored" has "$OC/Kexts/MtkWlan.kext/bin" good
 check "fail: config.plist restored" has "$OC/config.plist" good
+check "fail: no temporary config.plist left" [ ! -e "$OC/config.plist.rollback-tmp" ]
 check "fail: restarted once" [ "$(grep -c '^shutdown' "$CALLS")" = 1 ]
 check "fail: capture made" [ -d "$S/t3-rollback" ]
+
+echo "== config.plist is restored through a temporary name"
+new_env; stage_pending t3b A; echo "" > "$T/kexts"; chmod 000 "$OC/wifi-lastgood/config.plist"
+run_guard
+chmod 644 "$OC/wifi-lastgood/config.plist"
+check "restore: a config.plist that cannot be copied leaves the live one and no temporary file" has "$OC/config.plist" old && [ ! -e "$OC/config.plist.rollback-tmp" ] && has "$R/log/wifi-guard.log" "could not restore config.plist"
 
 echo "== EFI partition that does not mount"
 new_env; stage_pending t4 A; echo "" > "$T/kexts"; no_efi

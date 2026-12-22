@@ -67,7 +67,8 @@ undo() {
       sudo_ rm -rf "$OC/Kexts/$k.new"
       sudo_ cp -Rp "$LG/Kexts/$k" "$OC/Kexts/$k.new" && sudo_ rm -rf "$OC/Kexts/$k" && sudo_ mv "$OC/Kexts/$k.new" "$OC/Kexts/$k" || echo "COULD NOT RESTORE $k: copy it back from $LG/Kexts by hand"
     done
-    sudo_ cp "$LG/config.plist" "$OC/config.plist" || echo "COULD NOT RESTORE config.plist: copy $LG/config.plist back by hand"
+    sudo_ rm -f "$OC/config.plist.rollback-tmp"
+    sudo_ cp "$LG/config.plist" "$OC/config.plist.rollback-tmp" && sudo_ mv "$OC/config.plist.rollback-tmp" "$OC/config.plist" || { sudo_ rm -f "$OC/config.plist.rollback-tmp"; echo "COULD NOT RESTORE config.plist: copy $LG/config.plist back by hand"; }
     rm -f "$S/pending.json"
   fi
   exit "$rc"

@@ -14,6 +14,7 @@ Not run on hardware yet: the guard, `stage.sh` and the installer have only been 
 - `stage.sh` no longer stops half way when `boot-args` held only tokens it strips, or the key was missing. If a step fails after the EFI changed, it puts the known-good set back and removes `pending.json`. It keeps the newest three `config.<label>.plist.bak` files.
 - The dry run works on a copy of `pending.json` and a temporary capture folder and leaves the real ones alone. At stages D and E it no longer asks macOS to join the network or removes a network service; it logs what it would do.
 - The guard writes its log only when the log folder belongs to root and sits in a folder that only root can change (or that is sticky, like `/Users/Shared`), and not into a `wifi-guard.log` or packet capture that is a link or has a second name. It refuses to run when the boot time cannot be read. A trailing slash on the log folder name does not skip the check on the folder that holds it. `install.sh` removes such links from the log folder and no longer makes `/usr/local/bin`.
+- A rollback, and the undo in `stage.sh`, copy the known-good `config.plist` to a temporary name and rename it over the live file, like the kexts, so a copy that stops half way cannot leave a cut-off `config.plist` on the EFI partition.
 - Documentation: the clone folder is `WTLWifiGuard`; the uninstall list names the files left on the EFI partition and in `/Users/Shared`.
 - Tests: `bash tests/run.sh` runs the scripts against stub commands and a fake root folder, on Linux or macOS.
 

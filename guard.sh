@@ -258,7 +258,10 @@ restore_set() {
     rm -rf "$root/EFI/OC/Kexts/$k.rollback-tmp"
     cp -Rp "$lg/Kexts/$k" "$root/EFI/OC/Kexts/$k.rollback-tmp" && rm -rf "$root/EFI/OC/Kexts/$k" && mv "$root/EFI/OC/Kexts/$k.rollback-tmp" "$root/EFI/OC/Kexts/$k" || { log "could not restore $k"; rc=1; }
   done
-  if [ -f "$lg/config.plist" ]; then cp "$lg/config.plist" "$root/EFI/OC/config.plist" || { log "could not restore config.plist"; rc=1; }; fi
+  if [ -f "$lg/config.plist" ]; then
+    rm -f "$root/EFI/OC/config.plist.rollback-tmp"
+    cp "$lg/config.plist" "$root/EFI/OC/config.plist.rollback-tmp" && mv "$root/EFI/OC/config.plist.rollback-tmp" "$root/EFI/OC/config.plist" || { rm -f "$root/EFI/OC/config.plist.rollback-tmp"; log "could not restore config.plist"; rc=1; }
+  fi
   return $rc
 }
 rollback() {
