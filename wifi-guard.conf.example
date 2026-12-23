@@ -1,6 +1,6 @@
 # <wtl> project: wifi-guard | file: wifi-guard.conf.example | author: watchthelight </wtl>
 # wifi-guard settings, read as a shell file by guard.sh (as root) and stage.sh.
-# Installed as /usr/local/etc/wifi-guard.conf (root:wheel 644). Keep it owned by root: the guard sources it as root.
+# Installed as /Library/Application Support/wifi-guard/wifi-guard.conf (root:wheel 644; 0.1.x used /usr/local/etc). The guard sources it as root, so it ignores a file that's writable by anyone but root, or sits in a folder that is.
 # GUARD_USER, GUARD_EFI_DEV and GUARD_EFI_MOUNT are required; everything else shows its default.
 
 # The account that stages attempts and owns the captures. install.sh fills this in.

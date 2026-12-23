@@ -44,7 +44,7 @@ Needs admin rights (the guard is a root LaunchDaemon that writes to the EFI part
 
 ```
 git clone https://github.com/watchthelight-labs/WTLWifiGuard
-cd wifi-guard
+cd WTLWifiGuard
 sudo ./install.sh
 ```
 
@@ -52,11 +52,11 @@ Run it from the account that stages the attempts. It installs:
 
 | Path | What |
 |---|---|
-| `/usr/local/bin/wifi-guard` | the guard (`guard.sh`) |
+| `/Library/Application Support/wifi-guard/guard.sh` | the guard |
 | `/Library/LaunchDaemons/org.watchthelight.wifi-guard.plist` | runs the guard at every boot, as root |
-| `/usr/local/etc/wifi-guard.conf` | settings, written from `wifi-guard.conf.example` with `GUARD_USER` set to you (only if it doesn't exist) |
+| `/Library/Application Support/wifi-guard/wifi-guard.conf` | settings, written from `wifi-guard.conf.example` with `GUARD_USER` set to you (only if it doesn't exist) |
 
-Then edit `/usr/local/etc/wifi-guard.conf` with `sudo` and set at least `GUARD_EFI_DEV` and `GUARD_EFI_MOUNT` (`diskutil list` shows the partition; mount it once to see its mount point). `stage.sh` stays in the clone; run it from there.
+Then edit `/Library/Application Support/wifi-guard/wifi-guard.conf` with `sudo` and set at least `GUARD_EFI_DEV` and `GUARD_EFI_MOUNT` (`diskutil list` shows the partition; mount it once to see its mount point). `stage.sh` stays in the clone; run it from there.
 
 ### sudo and passwords
 
@@ -70,7 +70,7 @@ The password stays in a shell variable for the life of the script. It is never w
 
 ## Configuration
 
-`/usr/local/etc/wifi-guard.conf` is a shell file read by both scripts.
+`/Library/Application Support/wifi-guard/wifi-guard.conf` is a shell file read by both scripts. The guard runs as root and sources it, so it ignores the file unless root owns it and nobody else can write it or any folder above it. 0.1.x kept the guard and the config in `/usr/local`, which a user owns on an Intel Mac with Homebrew; running `sudo ./install.sh` again moves a root-owned old config over and removes the old guard. Finish or clear a pending attempt before you upgrade, and if the old config was not moved (a user could write it), copy `GUARD_EFI_DEV` and your other settings into the new one: without `GUARD_EFI_DEV` the guard stops.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -78,7 +78,7 @@ The password stays in a shell variable for the life of the script. It is never w
 | `GUARD_EFI_DEV` | none, required | the OpenCore EFI partition, e.g. `disk0s1` |
 | `GUARD_EFI_MOUNT` | none, required | where it mounts, e.g. `/Volumes/EFI` |
 | `GUARD_STATE_DIR` | `~/.cache/wifi-guard` | `pending.json` and the captures |
-| `GUARD_LOG_DIR` | `/Users/Shared/wifi-guard` | `wifi-guard.log` and the packet capture |
+| `GUARD_LOG_DIR` | `/Users/Shared/wifi-guard` | `wifi-guard.log` and the packet capture. The folder must belong to root and sit in a folder that only root can change or that has the sticky bit (like `/Users/Shared`); the guard writes no log into any other |
 | `GUARD_IFACE` | `en1` | the Wi-Fi interface |
 | `GUARD_SSID` | none | the network stages D and E join (a saved or open network) |
 | `GUARD_REPO` | none | a git checkout that must be clean when you stage; its HEAD is recorded |
@@ -108,23 +108,27 @@ On every pass and every rollback, `<label>-pass/` or `<label>-rollback/` in the 
 | `wifi-daemons.txt` | airportd, wifid, WiFiAgent and 802.11 kernel lines, last 6 minutes |
 | `wifi-<label>.pcap` | DHCP, ARP and ICMP on the interface since boot (tcpdump, 256-byte snap) |
 
-`pending.json` keeps `result`, `reason`, `started_boot` and `auto_reboots`. The log is `/Users/Shared/wifi-guard/wifi-guard.log`. The known-good set lives on the EFI partition in `EFI/OC/wifi-lastgood/`, and each stage leaves `EFI/OC/config.<label>.plist.bak`.
+`pending.json` keeps `result`, `reason`, `started_boot`, `started_session` and `auto_reboots`. The log is `/Users/Shared/wifi-guard/wifi-guard.log`. The known-good set lives on the EFI partition in `EFI/OC/wifi-lastgood/`, and each stage leaves `EFI/OC/config.<label>.plist.bak`.
 
 ## Dry run
 
 ```
-WIFI_GUARD_DRY=1 WIFI_GUARD_PENDING=/tmp/p.json WIFI_GUARD_LASTGOOD=/path/to/a/copy WIFI_GUARD_TIMEOUT=5 sudo -E /usr/local/bin/wifi-guard
+WIFI_GUARD_DRY=1 WIFI_GUARD_PENDING=/tmp/p.json WIFI_GUARD_LASTGOOD=/path/to/a/copy WIFI_GUARD_TIMEOUT=5 sudo -E bash "/Library/Application Support/wifi-guard/guard.sh"
 ```
 
-It restores into a temporary folder instead of the EFI partition, starts no packet capture and never restarts. Use a copy of a real `pending.json`: the dry run writes `started_boot` and a result into the file you give it.
+It restores into a temporary folder instead of the EFI partition, starts no packet capture, sends no join request, removes no network service and never restarts (it logs what it would do). Without `WIFI_GUARD_PENDING` it works on a temporary copy of your `pending.json`, so the real file, the state folder and the EFI partition stay as they are, and the captures go to a temporary folder that is removed afterwards. With `WIFI_GUARD_PENDING` it writes `started_boot` and a result into the file you give it.
 
 ## Uninstall
 
 ```
 sudo launchctl bootout system/org.watchthelight.wifi-guard
-sudo rm /Library/LaunchDaemons/org.watchthelight.wifi-guard.plist /usr/local/bin/wifi-guard /usr/local/etc/wifi-guard.conf
-rm -rf ~/.cache/wifi-guard; sudo rm -rf /Users/Shared/wifi-guard
+sudo rm /Library/LaunchDaemons/org.watchthelight.wifi-guard.plist
+sudo rm -r "/Library/Application Support/wifi-guard" /Users/Shared/wifi-guard
+sudo rm -f /usr/local/bin/wifi-guard /usr/local/etc/wifi-guard.conf     # only left over from 0.1.x
+rm -r ~/.cache/wifi-guard
 ```
+
+The guard also leaves files on the EFI partition: `EFI/OC/wifi-lastgood/` (the known-good kexts and `config.plist`; `wifi-lastgood.old/` shows up only if a refresh was cut short, and then holds the set) and `EFI/OC/config.<label>.plist.bak`. `stage.sh` keeps the newest three backups. The partition is small, so delete the rest by hand when you uninstall; keep `wifi-lastgood/` until you no longer want a way back.
 
 `EFI/OC/wifi-lastgood/` and the `config.*.plist.bak` files stay on the EFI partition; delete them by hand if you want.
 

@@ -6,7 +6,8 @@
 	<string>org.watchthelight.wifi-guard</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/local/bin/wifi-guard</string>
+		<string>/bin/bash</string>
+		<string>/Library/Application Support/wifi-guard/guard.sh</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
