@@ -23,9 +23,13 @@ Runs as the user, before the restart:
  "ssid": "My Network",
  "auto_reboots": 0,
  "repo_head": "",
+ "staged_boot": 1792390000,
+ "staged_session": "6F1C0E52-4B7A-4D0E-9A35-2C81D7B0E4F6",
  "staged_at": "2026-10-19 10:00:00 CEST"
 }
 ```
+
+`staged_boot` and `staged_session` are `kern.boottime` and `kern.bootsessionuuid` of the boot you staged in. `guard.sh` writes the same two for the boot under test (`started_boot`, `started_session`). The boot time is the wall clock minus the uptime, so it moves when the clock is corrected during a boot: by a second when network time arrives (seen on the Legion on 2026-11-10), by hours on a PC whose clock Windows keeps in local time. The id is made once per boot and stays, so the id decides. When one side has none (an attempt staged by an older version), two boot times within 10 seconds count as one boot.
 
 ## guard.sh
 
@@ -34,11 +38,12 @@ Runs as root at every boot (`RunAtLoad`), and once when `install.sh` loads it. I
 | State | What the guard does |
 |---|---|
 | `result` is `pass`, `stuck` or `pass-after-rollback` | nothing, the attempt is finished |
+| no `started_boot`, and `staged_boot` is this boot | staged in this very boot (the daemon ran at install): wait for the restart |
 | `started_boot` is an earlier boot and no result | that boot never reached a decision (a panic you power-cycled, or a hang): roll back at once, or record `stuck` if it already restarted once |
 | `result` is `rolled-back` | the rollback boot: check the criteria for up to 240 s, record `pass-after-rollback` or `stuck`. Never restarts |
 | otherwise | the boot under test, below |
 
-The guard writes `started_boot` and starts a `tcpdump` on the interface (DHCP, ARP, ICMP), which waits up to 2 minutes for the interface to appear. Then, every 5 s until the deadline, it checks the criteria.
+The guard writes `started_boot` and `started_session` and starts a `tcpdump` on the interface (DHCP, ARP, ICMP), which waits up to 2 minutes for the interface to appear. Then, every 5 s until the deadline, it checks the criteria.
 
 ### Criteria
 

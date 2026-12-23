@@ -33,14 +33,17 @@ new_env() {
   export GUARD_ROOT=$R GUARD_TRUST_UID=$UIDN WIFI_GUARD_CONF=$R/conf GUARD_STATE_DIR=$S GUARD_LOG_DIR=$R/log
   export GUARD_PATH="$T/bin:/usr/bin:/bin" GUARD_PYTHON=$PYBIN TMPDIR=$T/tmp GUARD_POLL=0.2 GUARD_CMD_TIMEOUT=2 GUARD_MOUNT_WAIT=0 WIFI_GUARD_TIMEOUT=2 WIFI_GUARD_LINGER=0
   export GUARD_PLISTBUDDY=$T/bin/PlistBuddy STUB_CALLS=$CALLS STUB_T=$T STUB_USER=$U STUB_HOME=$T/home STUB_EFI=$EFI
-  unset STUB_SWAP WIFI_GUARD_DRY WIFI_GUARD_PENDING WIFI_GUARD_STATE STUB_ROOT_ID STUB_IOREG_SLEEP STUB_PB_FAIL SUDO_USER
+  unset STUB_SESSION STUB_SWAP WIFI_GUARD_DRY WIFI_GUARD_PENDING WIFI_GUARD_STATE STUB_ROOT_ID STUB_IOREG_SLEEP STUB_PB_FAIL SUDO_USER
 }
 make_stubs() {
   local b=$T/bin c
   w() { cat > "$b/$1"; chmod 755 "$b/$1"; }
   w sysctl <<'X'
 #!/bin/bash
-echo "{ sec = 1000, usec = 5 } Thu Jan  1 00:16:40 1970"
+case "$*" in
+  *bootsessionuuid*) [ -n "${STUB_SESSION:-}" ] || exit 1; echo "$STUB_SESSION" ;;
+  *) echo "{ sec = 1000, usec = 5 } Thu Jan  1 00:16:40 1970" ;;
+esac
 X
   w dscl <<'X'
 #!/bin/bash
@@ -424,6 +427,41 @@ check "a boot time with no digits: refused" [ "$RC" = 1 ]
 new_env; stage_pending bt-3 A
 run_guard
 check "a good boot time: the guard runs" [ "$RC" = 0 ] && [ "$(json "$S/pending.json" result)" = pass ]
+
+echo "== the clock is corrected while the boot runs: it is still the same boot"
+ID1=11111111-2222-4333-8444-555555555555; ID2=99999999-2222-4333-8444-555555555555
+new_env; stage_pending ck-1 A '{"started_boot": 1001}'
+run_guard
+check "boot time one second off: judged as this boot" [ "$(json "$S/pending.json" result)" = pass ]
+check "boot time one second off: no restart" nothas "$CALLS" shutdown
+new_env; stage_pending ck-2 A '{"started_boot": 989}'
+run_guard
+check "boot time 11 seconds off, no id: another boot, rolled back" [ "$(json "$S/pending.json" result)" = rolled-back ]
+new_env; export STUB_SESSION=$ID1; stage_pending ck-3 A "{\"started_boot\": 8200, \"started_session\": \"$ID1\"}"
+run_guard
+check "clock two hours off, same boot id: judged as this boot" [ "$(json "$S/pending.json" result)" = pass ]
+check "clock two hours off, same boot id: no restart" nothas "$CALLS" shutdown
+new_env; export STUB_SESSION=$ID1; stage_pending ck-4 A "{\"started_boot\": 1000, \"started_session\": \"$ID2\"}"
+run_guard
+check "same boot time, another boot id: rolled back" [ "$(json "$S/pending.json" result)" = rolled-back ]
+new_env; stage_pending ck-5 A '{"staged_boot": 1001}'
+run_guard
+check "staged in this boot, one second off: waits for the restart" has "$T/out.txt" "waiting for the reboot"
+check "staged in this boot, one second off: lastgood untouched" has "$OC/wifi-lastgood/Kexts/MtkWlan.kext/bin" good
+new_env; export STUB_SESSION=$ID1; stage_pending ck-6 A "{\"staged_boot\": 8200, \"staged_session\": \"$ID1\"}"
+run_guard
+check "staged in this boot, clock two hours off: waits for the restart" has "$T/out.txt" "waiting for the reboot"
+new_env; export STUB_SESSION=$ID1; stage_pending ck-7 A
+run_guard
+check "the boot id is recorded" [ "$(json "$S/pending.json" started_session)" = "$ID1" ]
+check "the boot id stays out of the log" nothas "$T/out.txt" "$ID1"
+new_env; export STUB_SESSION="not an id"; stage_pending ck-8 A '{"started_boot": 1000, "started_session": "not an id"}'
+run_guard
+check "an id of the wrong form counts as none" [ "$(json "$S/pending.json" result)" = pass ] && [ -z "$(json "$S/pending.json" started_session)" ]
+new_env; mkkexts; export STUB_SESSION=$ID1; printf 'boot-args=mtkfe=old\n' > "$OC/config.plist"
+stage ck-9 A "mtkfe=native" "$T/build"
+check "stage: the boot id is recorded" [ "$(json "$S/pending.json" staged_session)" = "$ID1" ]
+unset STUB_SESSION
 
 echo "== the folder of the log must not let a user rename it"
 # parent_ok on folders owned by this user: with GUARD_TRUST_UID set to this user the folder counts as root's, with another

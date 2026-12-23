@@ -155,6 +155,18 @@ if [ "$DRY" = 1 ]; then
 fi
 BOOT=$(sysctl -n kern.boottime | sed -E 's/^\{ sec = ([0-9]+),.*/\1/')
 case $BOOT in ''|*[!0-9]*) log "REFUSED: cannot read the boot time (sysctl kern.boottime); no decision is made without it"; exit 1 ;; esac
+# kern.boottime is the wall clock minus the uptime, so it moves whenever the clock is corrected: by a second when network
+# time arrives, by hours on a PC whose clock Windows keeps in local time. kern.bootsessionuuid is made once per boot and
+# stays. Both are recorded; the id decides when both sides have one, else the times have to agree within 10 seconds.
+SESSION=$(sysctl -n kern.bootsessionuuid 2>/dev/null)
+is_id() { case ${1:-} in *[!0-9A-Fa-f-]*) return 1 ;; ????????-????-????-????-????????????) return 0 ;; *) return 1 ;; esac; }
+is_id "$SESSION" || SESSION=""
+# same_boot TIME ID: was this recorded in the boot that runs now?
+same_boot() {
+  if [ -n "$SESSION" ] && is_id "${2:-}"; then [ "$2" = "$SESSION" ]; return; fi
+  case ${1:-} in ''|*[!0-9]*) return 1 ;; esac
+  [ "$(( $1 > BOOT ? $1 - BOOT : BOOT - $1 ))" -le 10 ]
+}
 field() { $PY -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2], ""); print(v if not isinstance(v,bool) else int(v))' "$P" "$1"; }
 # setfield KEY JSON: the file is rewritten as a new file and renamed over the old one (same owner), so a link is replaced, not followed
 setfield() { $PY - "$P" "$1" "$2" <<'EOF'
@@ -181,6 +193,7 @@ case $IFACE in ''|*[!A-Za-z0-9]*) log "REFUSED: the interface name in $P has cha
 SSID=$(field ssid); [ -n "$SSID" ] || SSID=${GUARD_SSID:-}   # the network stages D/E ask macOS to join
 REBOOTS=$(field auto_reboots); case $REBOOTS in ''|*[!0-9]*) REBOOTS=0 ;; esac
 STARTED=$(field started_boot); RESULT=$(field result); STAGED_BOOT=$(field staged_boot)
+STARTED_ID=$(field started_session); STAGED_ID=$(field staged_session)
 
 # give_back: the capture is written in a folder only root can reach (CAP) and handed over at the end by a copy that runs as
 # the user, into the folder the user made for it (CAPDEST). Root never writes, copies or chowns by name in the user's folder,
@@ -332,16 +345,16 @@ case "$RESULT" in
 esac
 # A started marker from an earlier boot with no result = that boot never reached the criteria (a panic the user
 # power-cycled, or a hang): roll back now without waiting.
-if [ -n "$STARTED" ] && [ "$STARTED" != "$BOOT" ] && [ -z "$RESULT" ]; then
+if [ -n "$STARTED" ] && ! same_boot "$STARTED" "$STARTED_ID" && [ -z "$RESULT" ]; then
   if [ "$REBOOTS" -ge 1 ]; then setfield result '"stuck"'; setfield reason '"second failure (earlier boot never passed)"'; log "STUCK: no further reboot"; exit 1; fi
   rollback "earlier boot $STARTED never passed"; exit $?
 fi
 # staged in this very boot (install.sh bootstraps the daemon, which runs at load, and so does a manual run): the staged
 # kexts have not booted yet, so the criteria would judge the old ones and could promote the untested set
-if [ -z "$STARTED" ] && [ -n "$STAGED_BOOT" ] && [ "$STAGED_BOOT" = "$BOOT" ] && [ "$DRY" != 1 ]; then
+if [ -z "$STARTED" ] && [ -n "$STAGED_BOOT" ] && same_boot "$STAGED_BOOT" "$STAGED_ID" && [ "$DRY" != 1 ]; then
   log "attempt $ATTEMPT was staged in this boot; waiting for the reboot"; exit 0
 fi
-setfield started_boot "$BOOT"
+setfield started_session "\"$SESSION\""; setfield started_boot "$BOOT"
 [ "$DRY" = 1 ] || start_capture
 if [ "$RESULT" = "rolled-back" ]; then
   log "this is the rollback boot; checking that the known-good set works"

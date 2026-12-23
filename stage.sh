@@ -106,8 +106,9 @@ import json, sys, time, subprocess
 aid, stage, args, path, repo, iface, ssid = sys.argv[1:8]
 head = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() if repo else ""
 boot = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout.split("sec = ")[1].split(",")[0]
+session = subprocess.run(["sysctl", "-n", "kern.bootsessionuuid"], capture_output=True, text=True).stdout.strip()   # stays when the clock is corrected
 json.dump({"attempt": aid, "stage": stage, "iface": iface, "boot_args": args, "ssid": ssid, "auto_reboots": 0, "repo_head": head,
-           "staged_boot": int(boot), "staged_at": time.strftime("%Y-%m-%d %H:%M:%S %Z")}, open(path, "w"), indent=1)
+           "staged_boot": int(boot), "staged_session": session, "staged_at": time.strftime("%Y-%m-%d %H:%M:%S %Z")}, open(path, "w"), indent=1)
 print(f"pending {aid} stage {stage} recorded in {path}" + (f" (repo {head})" if head else ""))
 PY
 CHANGED=0

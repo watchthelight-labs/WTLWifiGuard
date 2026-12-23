@@ -108,7 +108,7 @@ On every pass and every rollback, `<label>-pass/` or `<label>-rollback/` in the 
 | `wifi-daemons.txt` | airportd, wifid, WiFiAgent and 802.11 kernel lines, last 6 minutes |
 | `wifi-<label>.pcap` | DHCP, ARP and ICMP on the interface since boot (tcpdump, 256-byte snap) |
 
-`pending.json` keeps `result`, `reason`, `started_boot` and `auto_reboots`. The log is `/Users/Shared/wifi-guard/wifi-guard.log`. The known-good set lives on the EFI partition in `EFI/OC/wifi-lastgood/`, and each stage leaves `EFI/OC/config.<label>.plist.bak`.
+`pending.json` keeps `result`, `reason`, `started_boot`, `started_session` and `auto_reboots`. The log is `/Users/Shared/wifi-guard/wifi-guard.log`. The known-good set lives on the EFI partition in `EFI/OC/wifi-lastgood/`, and each stage leaves `EFI/OC/config.<label>.plist.bak`.
 
 ## Dry run
 
